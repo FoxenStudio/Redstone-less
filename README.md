@@ -2,19 +2,18 @@
 
 A Minecraft: Java Edition data pack that connects blocks directly, without redstone dust or redstone wire.
 
-> **Status: early development. Phase 0 (infrastructure) is complete.**
-> The Linker item, the connection system, the commands and the visualisation are **not implemented yet**.
-> This repository contains the data pack foundation only. It has no gameplay features yet.
+> **Status: early development. Phase 0 (infrastructure) and Phase 1 (Linker item) are complete.**
+> The connection system, the list/remove commands and the visualisation are **not implemented yet**.
 
 ## What Redstone-less will do
 
-All items in this list are **planned**. None of them work in the current version.
+The Linker item works now (Phase 1). All other items in this list are **planned**.
 
 - Connect a lever to a redstone lamp without redstone dust.
 - Connect one lever to many lamps.
 - Connect many levers to one lamp. The lamp stays ON while at least one lever is ON.
 - Keep connections after the player leaves the world and returns.
-- Give the player a **Redstone-less Linker** (a Blaze Rod with custom item data, an enchantment glint and a custom name).
+- Give the player a **Redstone-less Linker** (a Blaze Rod with custom item data, an enchantment glint and a custom name). **Works now.**
 - Show a list of connections, with Show and Hide options for each connection.
 - Highlight the two blocks of a connection with particles. Each player controls their own highlights.
 - Remove connections.
@@ -41,25 +40,51 @@ The data pack uses `min_format` and `max_format` instead of `pack_format`. Minec
 
 If you download a ZIP, the ZIP file itself can go in the `datapacks` folder too. It must contain `pack.mcmeta` at its top level.
 
-## What works now (Phase 0)
+## What works now (Phases 0 and 1)
+
+### Get the Redstone-less Linker
+
+Any player can use the trigger command:
+
+```
+/trigger redstoneless
+```
+
+Operators can also run the function entry point:
+
+```
+/function redstoneless:command
+```
+
+The command gives you one **Redstone-less Linker**. If you already have a Linker in your inventory or offhand, the command says so and does not give a second one.
+
+The Linker is a Blaze Rod with these item components:
+
+| Component | Value |
+| --- | --- |
+| `minecraft:custom_data` | `{redstoneless:{linker:1b}}` (the marker) |
+| `minecraft:item_name` | `Redstone-less Linker` (gold, not italic) |
+| `minecraft:enchantment_glint_override` | `true` (always shows the glint, with no real enchantment) |
+
+The pack finds a Linker only by the `custom_data` marker, never by the item name. A normal Blaze Rod has no marker, so it does not work as a Linker. The Linker does nothing on its own yet. Connecting blocks comes in Phase 2.
+
+### Infrastructure
 
 - The data pack loads on Minecraft 26.4.1 without errors.
 - `redstoneless:core/load` runs on world load and on `/reload`. It creates the persistent world storage and never overwrites existing data.
-- `redstoneless:core/tick` runs every tick. It gives each new player a stable number (objective `rl.pid`) and creates their state entry under `redstoneless:players` → `players.<number>`.
+- `redstoneless:core/tick` runs every tick. It gives each new player a stable number (objective `rl.pid`) and creates their state entry under `redstoneless:players` → `players.<number>`. It also handles `/trigger redstoneless`.
 - An operator diagnostic prints the infrastructure state:
 
   ```
   /function redstoneless:debug/info
   ```
 
-There are no gameplay features yet. Normal Blaze Rods do nothing.
-
 ## Development status
 
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 0 | Infrastructure: pack structure, load/tick, world storage, player state | Complete |
-| 1 | Linker item, glint, command entry point | Not started |
+| 1 | Linker item, glint, command entry point | Complete |
 | 2 | Block selection, connection creation, OR logic, persistence | Not started |
 | 3 | List, Show/Hide buttons, removal | Not started |
 | 4 | Player-specific particle visualisation | Not started |
@@ -84,12 +109,20 @@ Redstone-less/
     │           └── tick.json                  Runs redstoneless:core/tick every tick
     └── redstoneless/
         └── function/
+            ├── command.mcfunction             Base command entry point (/redstoneless)
             ├── core/
             │   ├── load.mcfunction            Load entry point
             │   ├── tick.mcfunction            Tick entry point
+            │   ├── trigger.mcfunction         Handles /trigger redstoneless
             │   └── world/
             │       ├── init.mcfunction        Ensures storages exist, migration hook
             │       └── create.mcfunction      Writes world storage schema 1
+            ├── linker/
+            │   ├── give.mcfunction            Checks for a player, starts the give
+            │   ├── give_to_player.mcfunction  Checks inventory for an existing Linker
+            │   ├── check_offhand.mcfunction   Checks the offhand for an existing Linker
+            │   ├── already_has.mcfunction     Message when the player has a Linker
+            │   └── give_new.mcfunction        Gives the Linker item
             ├── player/
             │   ├── init.mcfunction            Per-player setup, runs as the player
             │   ├── assign_id.mcfunction       Gives a new player the next number
@@ -111,8 +144,8 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Vanilla data packs cannot do some of the things the design asks for. The project does not hide this. The full list is in [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
-- A data pack cannot register new item IDs. The Linker will be a normal Blaze Rod with a `minecraft:custom_data` component, checked by its data, not by its name.
-- A data pack cannot register new commands. `/redstoneless`, `/redstoneless list` and `/redstoneless remove` will be functions with short names (for example `/function redstoneless:...`) or `/trigger` commands. The exact names are set in Phase 1 and Phase 3.
+- A data pack cannot register new item IDs. The Linker is a normal Blaze Rod with a `minecraft:custom_data` marker, checked by its data, not by its name.
+- A data pack cannot register new commands. `/redstoneless` is `/trigger redstoneless` (all players) or `/function redstoneless:command` (operators). The names for `/redstoneless list` and `/redstoneless remove` are set in Phase 3.
 - Particles are visible to every player in range. Show/Hide state is per player, but another player nearby can see the particles too.
 - Connected blocks must be in loaded chunks to react.
 
