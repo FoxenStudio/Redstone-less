@@ -1,0 +1,21 @@
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors and IDEs
+.vscode/
+.idea/
+*.swp
+*~
+
+# Build output
+dist/
+build/
+*.zip
+
+# Local test servers and logs
+.run/
+server/
+logs/
+*.log
