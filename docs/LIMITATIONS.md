@@ -6,21 +6,27 @@ This page lists what a vanilla data pack can and cannot do for Redstone-less, an
 
 There is no `redstoneless:linker` item in the Minecraft item registry. A data pack cannot add one.
 
-**Plan:** the Linker is `minecraft:blaze_rod` with a `minecraft:custom_data` component that holds the Linker marker. The display name and the enchantment glint (`minecraft:enchantment_glint_override`) are item components. Every check of the Linker reads the custom data, not the item name. A normal Blaze Rod has no marker, so it never works as a Linker.
+**Done in Phase 1:** the Linker is `minecraft:blaze_rod` with these item components:
+
+- `minecraft:custom_data={redstoneless:{linker:1b}}`: the Linker marker.
+- `minecraft:item_name={text:"Redstone-less Linker",italic:false,color:"gold"}`: the display name.
+- `minecraft:enchantment_glint_override=true`: the always-on glint, with no real enchantment.
+
+Every check of the Linker reads the custom data, not the item name. A normal Blaze Rod has no marker, so it never works as a Linker.
 
 ## 2. A data pack cannot register new commands
 
 Minecraft has no data pack feature that adds a new command name. `/redstoneless`, `/redstoneless list` and `/redstoneless remove` cannot exist as real commands.
 
-**Plan:** each command becomes a short function name or a trigger:
+**Plan:** each command becomes a function entry point or a trigger:
 
-| Requested command | Planned form | Who can run it |
-| --- | --- | --- |
-| `/redstoneless` | `/function redstoneless:get_linker` (name set in Phase 1) | Operators, or all players through `/trigger` |
-| `/redstoneless list` | `/function redstoneless:list` (name set in Phase 3) | Same |
-| `/redstoneless remove` | `/function redstoneless:remove` (name set in Phase 3) | Same |
+| Requested command | Form | Who can run it | Status |
+| --- | --- | --- | --- |
+| `/redstoneless` | `/trigger redstoneless` or `/function redstoneless:command` | All players (trigger), operators (function) | Done in Phase 1 |
+| `/redstoneless list` | Function and trigger form set in Phase 3 | Same | Not started |
+| `/redstoneless remove` | Function and trigger form set in Phase 3 | Same | Not started |
 
-The exact names and the `/trigger` setup are fixed in Phase 1 and Phase 3. The README and this page are updated at that time.
+`/trigger redstoneless` needs a scoreboard objective. `core/load` creates the trigger objective `redstoneless`, and `core/tick` enables it for every player, so no setup command is needed. Phase 3 fixes the names for `list` and `remove` and updates the README and this page.
 
 ## 3. Particles are not private
 

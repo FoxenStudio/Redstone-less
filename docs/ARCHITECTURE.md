@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes the Redstone-less foundation (Phase 0) and the rules that later phases must follow.
+This document describes the Redstone-less foundation (Phase 0), the Linker item and command entry point (Phase 1), and the rules that later phases must follow.
 
 ## Principles
 
@@ -84,6 +84,7 @@ Rules for `redstoneless:tmp`:
 | `rl.init` | Player score `1` = the player's entry in `redstoneless:players` exists. Set by `player/init`, checked by `core/tick`. |
 | `rl.pid` | Player score = the player's stable number (storage key). A player with no score yet has no number. `#next` = last number given out. |
 | `rl.debug` | Fake-player scores used by `debug/info` only. A diagnostic objective, not persistent state. |
+| `redstoneless` | Trigger objective for `/trigger redstoneless`. Any player can set their own score to 1 or more. `core/tick` catches the score, runs the command, resets the score to 0 and enables the trigger again. |
 
 Scoreboard objectives and scores are saved in the world. `core/load` creates the objectives, so a load after a world upgrade or `/reload` restores them.
 
@@ -106,7 +107,13 @@ Every tick
         │       ├── redstoneless:player/init_with_id    (macro, with storage tmp.player)
         │       ├── remove tmp.player
         │       └── set @s rl.init = 1
-        └── Phase 1+ gameplay hooks         (currently empty)
+        ├── 1) player input: enable @a redstoneless (trigger objective)
+        │   └── as @a[redstoneless >= 1] -> redstoneless:core/trigger
+        │       ├── set @s redstoneless = 0, enable @s redstoneless
+        │       └── redstoneless:command
+        │           └── redstoneless:linker/give
+        ├── 2) connection evaluation          (Phase 2)
+        └── 3) visualisation                  (Phase 4)
 ```
 
 `core/tick` has a fixed hook order for later phases:
@@ -115,9 +122,53 @@ Every tick
 2. Connection evaluation (set target block states).
 3. Visualisation (particles for players with visible connections).
 
+## Command entry point (Phase 1)
+
+A data pack cannot add a `/redstoneless` command (see `LIMITATIONS.md`, section 2). The base command has two forms:
+
+| Form | Who can run it | Path |
+| --- | --- | --- |
+| `/trigger redstoneless` | All players | `core/tick` → `core/trigger` → `command` → `linker/give` |
+| `/function redstoneless:command` | Operators (and the console) | `command` → `linker/give` |
+
+`core/tick` enables the trigger objective for every player on every tick. So `/trigger redstoneless` works after a first join and after `/reload`, without extra setup. `core/trigger` resets the score and enables the trigger again after each use.
+
+Phase 3 adds `list` and `remove` as functions (for example `redstoneless:list` and `redstoneless:remove`) and adds a way to call them from the trigger. The base command stays `redstoneless:command`.
+
+## Linker item (Phase 1)
+
+The Linker is given by `redstoneless:linker/give_new`:
+
+```
+give @s minecraft:blaze_rod[minecraft:custom_data={redstoneless:{linker:1b}},minecraft:item_name={text:"Redstone-less Linker",italic:false,color:"gold"},minecraft:enchantment_glint_override=true] 1
+```
+
+| Part | Meaning |
+| --- | --- |
+| `minecraft:blaze_rod` | Base item. Vanilla has no Linker item ID. |
+| `minecraft:custom_data={redstoneless:{linker:1b}}` | The Linker marker. This is the only identity test. |
+| `minecraft:item_name={text:"Redstone-less Linker",italic:false,color:"gold"}` | Display name. |
+| `minecraft:enchantment_glint_override=true` | Always shows the enchantment glint, with no real enchantment. |
+
+The pack checks for a Linker with the item predicate
+
+```
+*[minecraft:custom_data~{redstoneless:{linker:1b}}]
+```
+
+for example with `execute if items entity @s <slot> *[minecraft:custom_data~{redstoneless:{linker:1b}}]`. A normal Blaze Rod, or a Blaze Rod with a different marker, does not match. The item name is never checked.
+
+Give rules (`linker/give` → `give_to_player`):
+
+- Runs as a player from `command`. If the source is not a player (console, command block), it says how to run the command and stops.
+- Checks the main inventory (`container.*`) and then the offhand (`weapon.offhand`). If the player has a Linker in either place, it prints a message and gives nothing.
+- Otherwise it gives one Linker and prints a message.
+
+Tested on 26.4.1: the item components, the `custom_data~` item predicate (match and non-match) and the `execute if items` check on a summoned entity with the item in `weapon.mainhand`.
+
 ## Rules for later phases
 
-- **Identity checks use data, not names.** A Linker is a Blaze Rod whose `minecraft:custom_data` contains the Linker marker. Never check `item_name`.
+- **Identity checks use data, not names.** A Linker is a Blaze Rod whose `minecraft:custom_data` contains the marker `{redstoneless:{linker:1b}}`. Never check `item_name`. Use the item predicate `*[minecraft:custom_data~{redstoneless:{linker:1b}}]`.
 - **Run player functions as the player.** Select the player with `execute as <player> run function ...`. To find that player's storage entry, read `rl.pid` with `scoreboard players get @s rl.pid`, then use a macro function.
 - **Test for a missing score with `unless score ... matches 1..`.** The range `..0` does not match an unset score (tested on 26.4.1).
 - **Write world data through the ID counter.** Take `next_connection_id`, use it, then add 1. Do not reuse IDs after removal.
@@ -136,7 +187,14 @@ Phase 0 was checked on a real Minecraft 26.4.1 dedicated server (OpenJDK 25, no 
 - `player/init` run as a summoned entity gives the entity a number in `rl.pid` and creates `redstoneless:players` → `players.<id>`. A second call does not overwrite the entry.
 - Both storages and the scores are still correct after a server stop and start.
 
-Not verified in Phase 0: a real player client joining (no client in the test environment). The player-init path was tested with a summoned entity that has a UUID, which is the same way the game stores a player.
+Phase 1 was checked on the same 26.4.1 dedicated server:
+
+- The server loads the Phase 1 pack with no errors, on first start and on `/reload`. The trigger objective `redstoneless` exists after load.
+- The Linker item command (`give` / `item replace`) creates a Blaze Rod with all three components: the marker in `custom_data`, `item_name.text` = `Redstone-less Linker` and `enchantment_glint_override` = true.
+- `execute if items` with `*[minecraft:custom_data~{redstoneless:{linker:1b}}]` matches the Linker and does not match a different marker. It matches in `weapon.mainhand` and `weapon.offhand`.
+- `redstoneless:command`, `linker/give`, `linker/give_to_player`, `linker/already_has`, `linker/give_new` and `core/tick` run without command errors.
+
+Not verified in Phase 0 or Phase 1: a real player client joining (no client in the test environment). So these parts are untested with a real player: `/trigger redstoneless` from a player, `give` to a player, the `container.*` inventory check, and the duplicate-Linker message. The player-init path was tested with a summoned entity that has a UUID, which is the same way the game stores a player.
 
 ## Repository layout
 
@@ -144,7 +202,9 @@ Not verified in Phase 0: a real player client joining (no client in the test env
 | --- | --- |
 | `pack.mcmeta` | Pack metadata. `min_format` and `max_format` are 129. |
 | `data/minecraft/tags/function/` | `load` and `tick` tags. |
-| `data/redstoneless/function/core/` | Load, tick and world storage setup. |
+| `data/redstoneless/function/command.mcfunction` | Base command entry point (`/redstoneless`). |
+| `data/redstoneless/function/core/` | Load, tick, trigger handling and world storage setup. |
+| `data/redstoneless/function/linker/` | Linker item: give, duplicate check and messages. |
 | `data/redstoneless/function/player/` | Per-player state setup. |
 | `data/redstoneless/function/debug/` | Operator diagnostics. |
 | `docs/` | Architecture and limitations. |
