@@ -1,6 +1,6 @@
 {
   "pack": {
-    "description": "Redstone-less | Wireless redstone links | Phase 0: infrastructure",
+    "description": "Redstone-less | Wireless redstone links | Phase 1: Linker item",
     "min_format": 129,
     "max_format": 129
   }

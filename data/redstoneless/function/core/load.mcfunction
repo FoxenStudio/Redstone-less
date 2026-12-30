@@ -8,6 +8,10 @@
 scoreboard objectives add rl.init dummy
 scoreboard objectives add rl.pid dummy
 
+# redstoneless: trigger objective for /trigger redstoneless (all players).
+# core/tick enables it for every player, so it is ready after join and /reload.
+scoreboard objectives add redstoneless trigger
+
 # #next rl.pid = last number given to a player. Create it at 0 if missing.
 scoreboard players add #next rl.pid 0
 

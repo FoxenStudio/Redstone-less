@@ -10,3 +10,9 @@ execute as @a unless score @s rl.init matches 1 run function redstoneless:player
 #   1. player input handling
 #   2. connection evaluation
 #   3. visualisation
+
+# 1) Player input: /trigger redstoneless
+# Enable the trigger for every player each tick, so it is ready after a join
+# and after /reload. Then handle players who used it.
+scoreboard players enable @a redstoneless
+execute as @a[scores={redstoneless=1..}] run function redstoneless:core/trigger
